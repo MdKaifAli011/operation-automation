@@ -17,6 +17,7 @@
     "bcrypt": "^6.0.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
+    "docx": "^9.6.1",
     "express-rate-limit": "^8.3.2",
     "mongoose": "^9.4.1",
     "next": "16.2.4",

@@ -256,10 +256,8 @@ export const ImportExcelControl = forwardRef<
       await onImported();
       let deleteNote = "";
       if (fileToDelete) {
-        const deleteRes = await fetch("/api/uploads/excel-imports/delete", {
+        const deleteRes = await fetch(`/api/uploads/excel-imports/delete?fileName=${encodeURIComponent(fileToDelete)}`, {
           method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileName: fileToDelete }),
         });
         if (deleteRes.ok) {
           deleteNote = " File deleted after import.";
