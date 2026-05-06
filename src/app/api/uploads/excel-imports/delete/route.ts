@@ -19,10 +19,8 @@ function isSafeFileName(fileName: string): boolean {
  */
 export async function DELETE(req: NextRequest) {
   try {
-    const body = (await req.json().catch(() => null)) as
-      | { fileName?: string }
-      | null;
-    const fileName = body?.fileName?.trim() ?? "";
+    const { searchParams } = new URL(req.url);
+    const fileName = searchParams.get("fileName")?.trim() ?? "";
 
     if (!isSafeFileName(fileName)) {
       return NextResponse.json({ error: "Invalid file name" }, { status: 400 });

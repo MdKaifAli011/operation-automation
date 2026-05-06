@@ -193,13 +193,16 @@ export function UploadedExcelModal({ open, onClose, onSelectFile }: Props) {
                       </p>
                     </button>
                     <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[12px] font-medium text-primary">
+                      <span className="shrink-0 rounded border border-primary/30 bg-sky-50 px-2 py-1 text-[11px] font-medium text-primary">
                         Select
                       </span>
                       <button
                         type="button"
-                        onClick={() => setDeleteConfirm(file)}
-                        className="shrink-0 text-[12px] font-medium text-rose-600 hover:text-rose-700 transition-colors"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteConfirm(file);
+                        }}
+                        className="shrink-0 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-100 transition-colors"
                         title="Delete file"
                       >
                         Delete
