@@ -145,6 +145,7 @@ function TemplateEditorPanel({
     () => buildEmailPreviewHtml(previewBodyHtml),
     [previewBodyHtml],
   );
+  const [showFullscreen, setShowFullscreen] = useState(false);
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -264,12 +265,31 @@ function TemplateEditorPanel({
           <div className="flex flex-col border-t border-[#e0e0e0] bg-[#eceff1] p-4 sm:p-5 lg:border-t-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <SectionLabel>Live preview</SectionLabel>
-              <span
-                className="border border-[#ffe082] bg-[#fffde7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#f57f17]"
-                title="Not real lead data"
-              >
-                Preview placeholders
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="border border-[#ffe082] bg-[#fffde7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#f57f17]"
+                  title="Not real lead data"
+                >
+                  Preview placeholders
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowFullscreen(true)}
+                  className="inline-flex items-center gap-1.5 border border-[#e0e0e0] bg-white px-3 py-1.5 text-xs font-medium text-[#424242] transition-colors hover:bg-[#fafafa]"
+                  title="View template in fullscreen"
+                >
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                  </svg>
+                  Fullscreen
+                </button>
+              </div>
             </div>
             <p className="mb-3 text-[11px] leading-relaxed text-[#546e7a]">
               Sample data only. For <strong>Fee</strong> and <strong>Brochure</strong>,
@@ -336,6 +356,61 @@ function TemplateEditorPanel({
           </div>
         </div>
       ) : null}
+      
+      {/* Fullscreen Preview Modal */}
+      {showFullscreen && (
+        <FullscreenPreview
+          subject={previewSubject}
+          htmlContent={previewBodyHtml}
+          onClose={() => setShowFullscreen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function FullscreenPreview({
+  subject,
+  htmlContent,
+  onClose,
+}: {
+  subject: string;
+  htmlContent: string;
+  onClose: () => void;
+}) {
+  const iframeSrcDoc = useMemo(
+    () => buildEmailPreviewHtml(htmlContent),
+    [htmlContent],
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+      <div className="flex h-full w-full max-w-7xl flex-col bg-white">
+        <div className="flex items-center justify-between border-b border-[#e0e0e0] bg-[#fafafa] px-6 py-4">
+          <div>
+            <h3 className="text-lg font-bold text-[#212121]">Email Preview</h3>
+            <p className="mt-1 text-sm text-[#616161]">Subject: {subject || "(empty subject)"}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#e0e0e0] bg-white px-4 py-2 text-sm font-medium text-[#424242] transition-colors hover:bg-[#fafafa]"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            Close
+          </button>
+        </div>
+        <div className="flex-1 overflow-hidden">
+          <iframe
+            title="Fullscreen email preview"
+            className="h-full w-full border-0 bg-white"
+            srcDoc={iframeSrcDoc}
+            sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          />
+        </div>
+      </div>
     </div>
   );
 }

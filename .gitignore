@@ -51,3 +51,6 @@ next-env.d.ts
 # email templates
 /emailTemplete
 /emailTemplete/*
+
+# docs
+/docs
