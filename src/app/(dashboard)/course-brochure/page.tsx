@@ -690,7 +690,13 @@ function BrochureRow({
         storedFileName?: string;
         error?: string;
       };
-      if (!res.ok) throw new Error(data.error || "Upload failed");
+      if (!res.ok) {
+        const detail =
+          typeof data.error === "string" && data.error.trim()
+            ? data.error.trim()
+            : `Upload failed (${res.status})`;
+        throw new Error(detail);
+      }
       if (!data.storedFileUrl) throw new Error("Invalid response");
       onPatch({
         storedFileUrl: data.storedFileUrl,
@@ -774,7 +780,7 @@ function BrochureRow({
                 ref={fileInputRef}
                 type="file"
                 className="hidden"
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,application/pdf"
+                accept=".pdf,.PDF,application/pdf,application/x-pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,image/*"
                 disabled={busy}
                 onChange={(e) => void onFile(e.target.files?.[0] ?? null)}
               />
@@ -799,7 +805,7 @@ function BrochureRow({
                 </span>
               ) : (
                 <span className="text-[12px] text-slate-500">
-                  PDF / Office (max 25 MB)
+                  PDF / Office (max 50 MB)
                 </span>
               )}
             </div>

@@ -51,6 +51,23 @@ export function resolveCanonicalTargetExam(
   return null;
 }
 
+/**
+ * Resolve exam for upload/delete: active target exams first, then stored DB exam string.
+ */
+export function resolveExamForBrochureUpload(
+  raw: string,
+  allowed: readonly string[],
+  storedExamFromDb: string | null | undefined,
+): string | null {
+  const canonical = resolveCanonicalTargetExam(raw, allowed);
+  if (canonical) return canonical;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (storedExamFromDb?.trim()) return storedExamFromDb.trim();
+  if (trimmed.length > 0 && trimmed.length <= 64) return trimmed;
+  return null;
+}
+
 /** Find Mongo doc when `exam` column may differ only by case from `wanted`. */
 /** Safe string for `new RegExp('^' + escapeRegexLiteral(s) + '$', 'i')`. */
 export function escapeRegexLiteral(s: string): string {

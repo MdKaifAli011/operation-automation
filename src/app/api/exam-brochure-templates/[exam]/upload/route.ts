@@ -3,11 +3,15 @@ import { mkdir, unlink, writeFile } from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
 import {
+  BROCHURE_UPLOAD_MAX_BYTES,
+  validateBrochureUploadFile,
+} from "@/lib/brochureFileUpload";
+import {
   brochureItemsFromDoc,
   escapeRegexLiteral,
   isValidBrochureKey,
   normalizeBrochureCourseId,
-  resolveCanonicalTargetExam,
+  resolveExamForBrochureUpload,
 } from "@/lib/examBrochureTemplates";
 import { ensureExamBrochureTemplateIndexes } from "@/lib/examBrochureTemplateIndexes";
 import { getActiveTargetExamValues } from "@/lib/serverTargetExams";
@@ -15,25 +19,7 @@ import connectDB from "@/lib/mongodb";
 import ExamBrochureTemplateModel from "@/models/ExamBrochureTemplate";
 
 export const runtime = "nodejs";
-
-const MAX_BYTES = 25 * 1024 * 1024;
-
-const ALLOWED_MIME = new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "text/plain",
-  "text/csv",
-  "application/octet-stream",
-]);
+export const maxDuration = 120;
 
 /** Resolve disk path for a stored URL under this exam (legacy flat or key/subfolder). */
 function uploadsPathForUrl(publicUrl: string, exam: string): string | null {
@@ -89,35 +75,39 @@ async function removeStoredFile(publicUrl: string, exam: string) {
   }
 }
 
-const SAFE_EXT = new Set([
-  ".pdf",
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".gif",
-  ".webp",
-  ".doc",
-  ".docx",
-  ".ppt",
-  ".pptx",
-  ".xls",
-  ".xlsx",
-  ".txt",
-  ".csv",
-]);
+async function resolveExamFromRequest(
+  rawExam: string,
+  allowedList: readonly string[],
+): Promise<string | null> {
+  const decoded = decodeURIComponent(rawExam || "").trim();
+  if (!decoded) return null;
+
+  const canonical = resolveExamForBrochureUpload(decoded, allowedList, null);
+  if (canonical) return canonical;
+
+  await connectDB();
+  const hit = await ExamBrochureTemplateModel.findOne({
+    exam: new RegExp(`^${escapeRegexLiteral(decoded)}$`, "i"),
+  })
+    .lean()
+    .exec();
+  const stored =
+    hit && typeof hit.exam === "string" ? hit.exam.trim() : null;
+  return resolveExamForBrochureUpload(decoded, allowedList, stored);
+}
 
 type Ctx = { params: Promise<{ exam: string }> };
 
 export async function POST(req: Request, context: Ctx) {
   try {
     const { exam: rawExam } = await context.params;
-    const decoded = decodeURIComponent(rawExam || "").trim();
     const allowedList = await getActiveTargetExamValues();
-    const exam = decoded
-      ? resolveCanonicalTargetExam(decoded, allowedList)
-      : null;
+    const exam = await resolveExamFromRequest(rawExam, allowedList);
     if (!exam) {
-      return NextResponse.json({ error: "Invalid exam" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid or unknown exam for brochure upload." },
+        { status: 400 },
+      );
     }
 
     const formData = await req.formData();
@@ -135,73 +125,25 @@ export async function POST(req: Request, context: Ctx) {
     if (!file || !(file instanceof File)) {
       return NextResponse.json({ error: "Missing file" }, { status: 400 });
     }
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json(
-        { error: "File too large (max 25 MB)" },
-        { status: 400 },
-      );
-    }
-
-    const mime = file.type || "";
-    const extProbe = path.extname(file.name || "").toLowerCase();
-    if (
-      mime &&
-      !ALLOWED_MIME.has(mime) &&
-      !(extProbe && SAFE_EXT.has(extProbe))
-    ) {
+    if (file.size > BROCHURE_UPLOAD_MAX_BYTES) {
       return NextResponse.json(
         {
-          error:
-            "Unsupported file type. Use PDF, images, Word, Excel, PowerPoint, or plain text.",
+          error: `File too large (max ${Math.round(BROCHURE_UPLOAD_MAX_BYTES / (1024 * 1024))} MB)`,
         },
         { status: 400 },
       );
     }
 
-    let ext = path.extname(file.name || "").toLowerCase();
-    if (!ext || !SAFE_EXT.has(ext)) {
-      ext =
-        mime === "application/pdf"
-          ? ".pdf"
-          : mime === "image/jpeg"
-            ? ".jpg"
-            : mime === "image/png"
-              ? ".png"
-              : mime === "image/webp"
-                ? ".webp"
-                : mime === "image/gif"
-                  ? ".gif"
-                  : mime === "application/msword"
-                    ? ".doc"
-                    : mime.includes("wordprocessingml")
-                      ? ".docx"
-                      : mime.includes("spreadsheetml")
-                        ? ".xlsx"
-                        : mime === "application/vnd.ms-excel"
-                          ? ".xls"
-                            : mime.includes("presentationml")
-                            ? ".pptx"
-                            : mime === "application/vnd.ms-powerpoint"
-                              ? ".ppt"
-                              : mime === "text/csv"
-                                ? ".csv"
-                                : mime === "text/plain"
-                                  ? ".txt"
-                                  : ".bin";
+    const buf = Buffer.from(await file.arrayBuffer());
+    const validated = validateBrochureUploadFile(
+      file.name || "",
+      file.type || "",
+      buf,
+    );
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: 400 });
     }
-
-    if (!SAFE_EXT.has(ext) && ext !== ".bin") {
-      return NextResponse.json(
-        { error: "Could not determine a safe file extension." },
-        { status: 400 },
-      );
-    }
-    if (ext === ".bin") {
-      return NextResponse.json(
-        { error: "Use a recognized document or image type." },
-        { status: 400 },
-      );
-    }
+    const ext = validated.value.ext;
 
     const url = new URL(req.url);
     const courseId = normalizeBrochureCourseId(
@@ -238,7 +180,6 @@ export async function POST(req: Request, context: Ctx) {
     );
     await mkdir(dir, { recursive: true });
     const fullPath = path.join(dir, safeName);
-    const buf = Buffer.from(await file.arrayBuffer());
     await writeFile(fullPath, buf);
 
     const storedFileUrl = `/uploads/exam-brochures/${exam}/${brochureKey}/${safeName}`;
@@ -297,19 +238,20 @@ export async function POST(req: Request, context: Ctx) {
       brochureKey,
     });
   } catch (e) {
-    console.error(e);
-    return NextResponse.json({ error: "Upload failed" }, { status: 500 });
+    console.error("Brochure upload error:", e);
+    const message =
+      e instanceof Error && e.message
+        ? e.message
+        : "Upload failed";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function DELETE(req: Request, context: Ctx) {
   try {
     const { exam: rawExam } = await context.params;
-    const decoded = decodeURIComponent(rawExam || "").trim();
     const allowedList = await getActiveTargetExamValues();
-    const exam = decoded
-      ? resolveCanonicalTargetExam(decoded, allowedList)
-      : null;
+    const exam = await resolveExamFromRequest(rawExam, allowedList);
     if (!exam) {
       return NextResponse.json({ error: "Invalid exam" }, { status: 400 });
     }
